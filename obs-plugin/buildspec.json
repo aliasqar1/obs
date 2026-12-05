@@ -1,3 +1,4 @@
+
 {
   "dependencies": {
     "obs-studio": {
@@ -23,6 +24,11 @@
       "hashes": {
         "windows-x64": "0e76bf0555dd5382838850b748d3dcfab44a1e1058441309ab54e1a65b156d0a"
       }
+    }
+  },
+  "platformConfig": {
+    "macos": {
+      "bundleId": "com.streampulse.obs"
     }
   },
   "name": "streampulse",
