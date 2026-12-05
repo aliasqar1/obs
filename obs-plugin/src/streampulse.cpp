@@ -118,7 +118,7 @@ void loadSettings()
     }
 }
 
-bool postState(const Settings &settings, bool online)
+bool postState(const Settings &settings, bool online, bool streaming)
 {
     if (!settings.valid())
         return false;
@@ -137,6 +137,7 @@ bool postState(const Settings &settings, bool online)
     body.insert("channel", settings.channel);
     body.insert("token", settings.token);
     body.insert("state", online ? "online" : "offline");
+    body.insert("streaming", online && streaming);
     const QByteArray payload = QJsonDocument(body).toJson(QJsonDocument::Compact);
 
     HINTERNET session = WinHttpOpen(L"StreamPulse-OBS-Plugin/1.0",
@@ -188,7 +189,7 @@ bool postState(const Settings &settings, bool online)
 void workerMain()
 {
     bool lastKnown = false;
-    bool lastState = false;
+    bool lastStreaming = false;
     auto lastSuccess = std::chrono::steady_clock::now() - std::chrono::seconds(120);
     auto lastAttempt = std::chrono::steady_clock::now() - std::chrono::seconds(120);
 
@@ -205,17 +206,17 @@ void workerMain()
             continue;
 
         const bool active = g_streaming.load();
+        const bool changed = !lastKnown || active != lastStreaming;
         const auto now = std::chrono::steady_clock::now();
         const bool forced = g_forceReport.exchange(false);
-        const bool changed = !lastKnown || active != lastState;
-        const bool due = active && now - lastSuccess >= std::chrono::seconds(60);
+        const bool due = !lastKnown || now - lastSuccess >= std::chrono::seconds(60);
         const bool retry = now - lastAttempt >= std::chrono::seconds(10);
 
         if (forced || ((changed || due || !lastKnown) && retry)) {
             lastAttempt = now;
-            if (postState(settings, active)) {
+            if (postState(settings, true, active)) {
                 lastKnown = true;
-                lastState = active;
+                lastStreaming = active;
                 lastSuccess = std::chrono::steady_clock::now();
             }
         }
@@ -347,7 +348,7 @@ void obs_module_unload(void)
 
     const Settings settings = settingsCopy();
     if (settings.valid())
-        postState(settings, false);
+        postState(settings, false, false);
 
     blog(LOG_INFO, "[StreamPulse] OBS plugin unloaded");
 }
