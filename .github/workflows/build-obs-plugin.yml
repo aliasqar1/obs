@@ -1,0 +1,50 @@
+name: Build StreamPulse OBS Plugin (Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "obs-plugin/**"
+      - ".github/workflows/build-obs-plugin.yml"
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout StreamPulse package
+        uses: actions/checkout@v4
+
+      - name: Prepare official OBS plugin build environment
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/obsproject/obs-plugintemplate.git "$env:RUNNER_TEMP/obs-template"
+          Copy-Item "obs-plugin/CMakeLists.txt" "$env:RUNNER_TEMP/obs-template/CMakeLists.txt" -Force
+          Copy-Item "obs-plugin/buildspec.json" "$env:RUNNER_TEMP/obs-template/buildspec.json" -Force
+          Copy-Item "obs-plugin/src/streampulse.cpp" "$env:RUNNER_TEMP/obs-template/src/streampulse.cpp" -Force
+
+      - name: Configure
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/obs-template
+        run: cmake --preset windows-x64 -DENABLE_FRONTEND_API=ON -DENABLE_QT=ON
+
+      - name: Build
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/obs-template
+        run: cmake --build --preset windows-x64 --config Release
+
+      - name: Package OBS plugin
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem "$env:RUNNER_TEMP/obs-template" -Recurse -Filter "streampulse.dll" | Select-Object -First 1
+          if (-not $dll) { throw "streampulse.dll was not produced" }
+          $stage = "$env:RUNNER_TEMP/StreamPulse-OBS"
+          New-Item -ItemType Directory -Force "$stage/obs-plugins/64bit" | Out-Null
+          Copy-Item $dll.FullName "$stage/obs-plugins/64bit/streampulse.dll"
+          Compress-Archive -Path "$stage/*" -DestinationPath "$env:GITHUB_WORKSPACE/StreamPulse-OBS-Windows-x64.zip" -Force
+
+      - name: Upload compiled plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamPulse-OBS-Windows-x64
+          path: StreamPulse-OBS-Windows-x64.zip
+          if-no-files-found: error
